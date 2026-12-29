@@ -3,10 +3,11 @@
 A solution to the [Frontend Mentor Bookmark Manager challenge](https://www.frontendmentor.io/challenges/bookmark-manager-app).
 
 - **Frontend:** Next.js 16 (App Router), React 19, Tailwind CSS v4, shadcn/ui on Base UI
-- **Backend:** Express 5 REST API with SQLite (`node:sqlite`) in [`backend/`](backend/README.md)
+- **Backend:** Express 5 REST API with PostgreSQL (`pg`) in [`backend/`](backend/README.md)
 
 ## Features
 
+- No sign-up: each visitor gets a private collection, identified by a cookie and pre-filled with sample bookmarks
 - Add, edit, archive, restore and permanently delete bookmarks
 - Search by title, and filter by one or more tags (a bookmark must have every selected tag)
 - Sort by recently added, recently visited or most visited. Pinned bookmarks always come first.
@@ -17,26 +18,48 @@ A solution to the [Frontend Mentor Bookmark Manager challenge](https://www.front
 
 ## Getting started
 
-Requires Node.js 22.13 or later (the backend uses the built-in `node:sqlite` module).
+Requires Node.js 24, and Docker for the local Postgres database. To use a [Neon](https://neon.com) database instead, set its connection string as `DATABASE_URL` in `backend/.env` and skip the `docker compose` step.
 
 ```bash
 # 1. Install dependencies
 npm install
 npm --prefix backend install
 
-# 2. Start the API on http://localhost:4000 (seeds sample data on first run)
+# 2. Start Postgres and create the tables
+cp backend/.env.example backend/.env
+docker compose -f backend/docker-compose.yml up -d --wait
+npm --prefix backend run migrate
+
+# 3. Start the API on http://localhost:4000
 npm run backend
 
-# 3. In another terminal, start the app on http://localhost:3000
+# 4. In another terminal, start the app on http://localhost:3000
 npm run dev
 ```
 
 ### Configuration
 
-| Where      | Variable              | Default                 |
-| ---------- | --------------------- | ----------------------- |
-| `.env.local` | `NEXT_PUBLIC_API_URL` | `http://localhost:4000` |
-| `backend/.env` | `PORT`, `CORS_ORIGIN`, `DATABASE_PATH` | see `backend/.env.example` |
+| Where          | Variable                | Default                                   |
+| -------------- | ----------------------- | ----------------------------------------- |
+| `.env.local`   | `API_URL`               | `http://localhost:4000`                   |
+| `backend/.env` | `DATABASE_URL`          | none, required                            |
+| `backend/.env` | `DATABASE_URL_UNPOOLED` | `DATABASE_URL` (only used by `migrate`)   |
+| `backend/.env` | `PORT`                  | `4000` (local only)                       |
+
+The browser only calls relative `/api` paths. A rewrite in `next.config.ts` proxies them to `API_URL`, which keeps the visitor cookie first-party.
+
+## Deployment
+
+The app runs as two Vercel projects from this repository, with the database on Neon.
+
+1. **Database:** create a Neon project and copy both connection strings, pooled (the host contains `-pooler`) and direct.
+2. **Tables:** put them in `backend/.env` as `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct), then run `npm --prefix backend run migrate`. Run it again whenever the schema changes; deployments don't run it.
+3. **Backend project:** import the repository with `backend` as the root directory, and set `DATABASE_URL` to the pooled string. After deploying, check `https://<backend-domain>/api/health`.
+4. **Frontend project:** import the repository again with the default root directory, and set `API_URL` to the backend's production domain, for example `https://<backend-domain>`.
+
+`API_URL` is read at build time, so redeploy the frontend after changing it. Use the backend's production domain, not a preview URL, because Vercel may put preview URLs behind a login.
+
+There are no accounts: a visitor who clears their cookies loses access to their bookmarks. The API has no rate limiting, and every request without a cookie creates a visitor.
 
 ## Project structure
 
@@ -46,5 +69,5 @@ components/bookmarks/ cards, list, form and confirm dialogs, state provider
 components/layout/    app shell, sidebar, header
 components/ui/        shadcn/ui primitives
 lib/                  API client, filtering and sorting, tags, theme
-backend/              Express + SQLite API
+backend/              Express + PostgreSQL API
 ```
