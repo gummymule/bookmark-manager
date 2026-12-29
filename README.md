@@ -1,9 +1,14 @@
 # Bookmark Manager
 
+**[Live demo](https://bookmark-manager-opal-chi.vercel.app/)**: no sign-up needed. Each visitor gets a private workspace.
+
+![Bookmark Manager screenshot](docs/screenshot.png)
+
 A solution to the [Frontend Mentor Bookmark Manager challenge](https://www.frontendmentor.io/challenges/bookmark-manager-app).
 
 - **Frontend:** Next.js 16 (App Router), React 19, Tailwind CSS v4, shadcn/ui on Base UI
 - **Backend:** Express 5 REST API with PostgreSQL (`pg`) in [`backend/`](backend/README.md)
+- **Hosting:** Vercel (frontend and API) and Neon Postgres
 
 ## Features
 
@@ -15,6 +20,13 @@ A solution to the [Frontend Mentor Bookmark Manager challenge](https://www.front
 - Light and dark themes, saved in the browser, with no flash on load
 - Responsive layout: a sidebar on desktop and a drawer on mobile and tablet
 - Toast notifications and confirmation dialogs for destructive actions
+
+## Technical decisions
+
+- **Per-visitor isolation in SQL:** every bookmark query filters by `visitor_id`, so requesting another visitor's bookmark returns the same `404` as one that doesn't exist. [Tests](backend/test/visitors.test.ts) cover this.
+- **Atomic seeding:** a new visitor and their sample bookmarks are created in [one SQL statement](backend/src/visitor.ts). If several first requests arrive with the same visitor ID, the samples are still added only once.
+- **First-party cookie:** the browser only calls relative `/api` paths, and a [Next.js rewrite](next.config.ts) proxies them to the API. The frontend and API are deployed separately, but the visitor cookie stays first-party.
+- **Row locking on edits:** an edit reads the bookmark with `SELECT ... FOR UPDATE` and saves it in the [same transaction](backend/src/routes/bookmarks.ts), so two simultaneous edits can't overwrite each other's fields.
 
 ## Getting started
 
